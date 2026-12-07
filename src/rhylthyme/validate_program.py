@@ -37,6 +37,10 @@ except ImportError:
         return None  # type: ignore
 
 
+class _ProgramParseError(ValueError):
+    """A JSON or YAML input could not be parsed."""
+
+
 def load_program_file(file_path: str) -> Dict[str, Any]:
     """Load and parse a program file (JSON or YAML)."""
     try:
@@ -47,9 +51,15 @@ def load_program_file(file_path: str) -> Dict[str, Any]:
                 return yaml.safe_load(file)
             else:  # Default to JSON
                 return json.load(file)
-    except (json.JSONDecodeError, yaml.YAMLError) as e:
-        print(f"Error parsing file {file_path}: {e}")
-        raise ValueError(f"Error parsing file {file_path}: {e}")
+    except json.JSONDecodeError as exc:
+        raise _ProgramParseError(f"Error parsing file {file_path}: {exc}") from exc
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        problem = getattr(exc, "problem", None) or "Invalid YAML"
+        location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        raise _ProgramParseError(
+            f"Error parsing file {file_path}: {problem}{location}"
+        ) from exc
     except FileNotFoundError:
         print(f"File not found: {file_path}")
         raise
@@ -825,9 +835,23 @@ def validate_program_file(
     If json_output is True, print machine-readable JSON result.
     If strict is True, enforce all tasks must be defined in resourceConstraints.
     """
-    result = validate_program_file_structured(
-        program_file, schema_file, verbose, strict, workcell
-    )
+    try:
+        result = validate_program_file_structured(
+            program_file, schema_file, verbose, strict, workcell
+        )
+    except _ProgramParseError as exc:
+        message = str(exc)
+        if not json_output:
+            print(message)
+            return False
+        result = {
+            "is_valid": False,
+            "schema_errors": [message],
+            "logic_errors": [],
+            "warnings": [],
+            "findings": [Finding.legacy_error("parse_error", message).to_dict()],
+            "summary": {},
+        }
     if json_output:
         import json as _json
 
