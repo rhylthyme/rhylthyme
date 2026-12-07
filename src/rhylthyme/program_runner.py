@@ -2621,7 +2621,7 @@ class ProgramRunner:
 
         # Offset time trigger
         elif trigger_type == "offset":
-            offset_seconds = float(start_trigger["offsetSeconds"])
+            offset_seconds = _signed_seconds(start_trigger["offsetSeconds"])
             reference_time = self.program_start_time
             if reference_time is None:
                 return False
@@ -2629,7 +2629,7 @@ class ProgramRunner:
 
         # Program start with offset trigger
         elif trigger_type == "programStartOffset":
-            offset_seconds = float(start_trigger["offsetSeconds"])
+            offset_seconds = _signed_seconds(start_trigger["offsetSeconds"])
             if self.program_start_time is None:
                 return False
             return current_time >= self.program_start_time + offset_seconds

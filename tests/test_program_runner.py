@@ -1422,12 +1422,37 @@ class TestTimeStringDurations:
         assert _step(45.5).duration_seconds == 45.5
         assert _step({"type": "variable", "minSeconds": 60}).max_seconds == float("inf")
 
-    def test_the_readme_example_loads(self):
+    def test_the_readme_example_runs_to_the_end(self, monkeypatch):
+        """birthday-party.json writes every duration and offset as a time string."""
         path = os.path.join(
             os.path.dirname(__file__), "..", "examples", "recipe", "birthday-party.json"
         )
         with open(path) as f:
             program = json.load(f)
-        runner = ProgramRunner(program, time_scale=60)
+        clock = _FakeClock()
+        monkeypatch.setattr(program_runner_module.time, "time", clock)
+        runner = ProgramRunner(program)
         assert len(runner.steps) == 13
         assert runner.steps["bake"].duration_seconds == 35 * 60
+        runner.start()
+        runner.command_queue.put("start_program")
+        runner.update()
+        for _ in range(2000):
+            clock.advance(30)
+            runner.update()
+            pinata = runner.steps["pinata"]
+            if (
+                pinata.status == StepStatus.RUNNING
+                and clock.now - pinata.start_time >= 600
+            ):
+                runner.complete_step(pinata, clock.now)  # it broke
+            if all(s.status == StepStatus.COMPLETED for s in runner.steps.values()):
+                break
+        assert all(s.status == StepStatus.COMPLETED for s in runner.steps.values())
+        start = runner.program_start_time
+        # programStartOffset "60m"; afterStep start + offset "15m"
+        assert runner.steps["arrivals"].start_time - start == pytest.approx(
+            3600, abs=30
+        )
+        heat = runner.steps["heat-pizza"].start_time
+        assert heat - runner.steps["games"].start_time == pytest.approx(900, abs=30)
