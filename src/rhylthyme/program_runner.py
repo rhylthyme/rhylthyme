@@ -213,6 +213,11 @@ class Step:
         self.max_seconds = None
         self.default_seconds = None
 
+        # Durations are seconds or time strings ("30m", "1h30m"), like the
+        # trigger offsets and buffers below.
+        def seconds(value):
+            return float(parse_time_string(value))
+
         if "duration" in step_data:
             duration = step_data["duration"]
             if isinstance(duration, (int, float)):
@@ -223,12 +228,12 @@ class Step:
                 duration_type = duration.get("type", "fixed")
                 if duration_type == "fixed":
                     self.duration_type = DurationType.FIXED
-                    self.duration_seconds = float(duration["seconds"])
+                    self.duration_seconds = seconds(duration["seconds"])
                 elif duration_type == "variable":
                     self.duration_type = DurationType.VARIABLE
-                    self.min_seconds = float(duration.get("minSeconds", 0))
-                    self.max_seconds = float(duration.get("maxSeconds", float("inf")))
-                    self.default_seconds = float(
+                    self.min_seconds = seconds(duration.get("minSeconds", 0))
+                    self.max_seconds = seconds(duration.get("maxSeconds", float("inf")))
+                    self.default_seconds = seconds(
                         duration.get(
                             "defaultSeconds",
                             (
@@ -241,8 +246,8 @@ class Step:
                     self.manual_trigger_name = duration.get("triggerName")
                 elif duration_type == "indefinite" or duration_type == "manual":
                     self.duration_type = DurationType.INDEFINITE
-                    self.min_seconds = float(duration.get("minSeconds", 0))
-                    self.default_seconds = float(
+                    self.min_seconds = seconds(duration.get("minSeconds", 0))
+                    self.default_seconds = seconds(
                         duration.get("defaultSeconds", self.min_seconds + 60)
                     )
                     self.manual_trigger_name = duration.get("triggerName")

@@ -1381,3 +1381,53 @@ class TestPredictedOffsets:
         assert record["context"]["offsetsUse"] == "planned"
         assert all("predictedAnchorSeconds" not in s for s in record["steps"])
         assert validate_run(record) == []
+
+
+def _step(duration):
+    from rhylthyme.program_runner import Step
+
+    data = {"stepId": "s", "name": "s", "startTrigger": {"type": "programStart"}}
+    return Step({**data, "duration": duration}, "t")
+
+
+@pytest.mark.unit
+class TestTimeStringDurations:
+    """Durations may be time strings ("30m"), as the schema and validator allow."""
+
+    def test_every_duration_kind_accepts_time_strings(self):
+        from rhylthyme.program_runner import DurationType
+
+        fixed = _step({"type": "fixed", "seconds": "1h30m"})
+        assert fixed.duration_type == DurationType.FIXED
+        assert fixed.duration_seconds == 5400
+
+        variable = _step(
+            {
+                "type": "variable",
+                "minSeconds": "25m",
+                "maxSeconds": "40m",
+                "defaultSeconds": "30m",
+            }
+        )
+        assert variable.min_seconds == 1500
+        assert variable.max_seconds == 2400
+        assert variable.default_seconds == 1800
+
+        indefinite = _step({"type": "indefinite", "defaultSeconds": "15m"})
+        assert indefinite.default_seconds == 900
+
+    def test_numbers_still_work(self):
+        assert _step({"type": "fixed", "seconds": 90}).duration_seconds == 90
+        assert _step({"type": "fixed", "seconds": "90"}).duration_seconds == 90
+        assert _step(45.5).duration_seconds == 45.5
+        assert _step({"type": "variable", "minSeconds": 60}).max_seconds == float("inf")
+
+    def test_the_readme_example_loads(self):
+        path = os.path.join(
+            os.path.dirname(__file__), "..", "examples", "recipe", "birthday-party.json"
+        )
+        with open(path) as f:
+            program = json.load(f)
+        runner = ProgramRunner(program, time_scale=60)
+        assert len(runner.steps) == 13
+        assert runner.steps["bake"].duration_seconds == 35 * 60
