@@ -1381,3 +1381,111 @@ class TestPredictedOffsets:
         assert record["context"]["offsetsUse"] == "planned"
         assert all("predictedAnchorSeconds" not in s for s in record["steps"])
         assert validate_run(record) == []
+
+
+def _step(duration):
+    from rhylthyme.program_runner import Step
+
+    data = {"stepId": "s", "name": "s", "startTrigger": {"type": "programStart"}}
+    return Step({**data, "duration": duration}, "t")
+
+
+@pytest.mark.unit
+class TestTimeStringDurations:
+    """Durations may be time strings ("30m"), as the schema and validator allow."""
+
+    def test_every_duration_kind_accepts_time_strings(self):
+        from rhylthyme.program_runner import DurationType
+
+        fixed = _step({"type": "fixed", "seconds": "1h30m"})
+        assert fixed.duration_type == DurationType.FIXED
+        assert fixed.duration_seconds == 5400
+
+        variable = _step(
+            {
+                "type": "variable",
+                "minSeconds": "25m",
+                "maxSeconds": "40m",
+                "defaultSeconds": "30m",
+            }
+        )
+        assert variable.min_seconds == 1500
+        assert variable.max_seconds == 2400
+        assert variable.default_seconds == 1800
+
+        indefinite = _step({"type": "indefinite", "defaultSeconds": "15m"})
+        assert indefinite.default_seconds == 900
+
+    def test_numbers_still_work(self):
+        assert _step({"type": "fixed", "seconds": 90}).duration_seconds == 90
+        assert _step({"type": "fixed", "seconds": "90"}).duration_seconds == 90
+        assert _step(45.5).duration_seconds == 45.5
+        assert _step({"type": "variable", "minSeconds": 60}).max_seconds == float("inf")
+
+    def test_the_readme_example_runs_to_the_end(self, monkeypatch):
+        """birthday-party.json writes every duration and offset as a time string."""
+        path = os.path.join(
+            os.path.dirname(__file__), "..", "examples", "recipe", "birthday-party.json"
+        )
+        with open(path) as f:
+            program = json.load(f)
+        clock = _FakeClock()
+        monkeypatch.setattr(program_runner_module.time, "time", clock)
+        runner = ProgramRunner(program)
+        assert len(runner.steps) == 13
+        assert runner.steps["bake"].duration_seconds == 35 * 60
+        runner.start()
+        runner.command_queue.put("start_program")
+        runner.update()
+        for _ in range(2000):
+            clock.advance(30)
+            runner.update()
+            pinata = runner.steps["pinata"]
+            if (
+                pinata.status == StepStatus.RUNNING
+                and clock.now - pinata.start_time >= 600
+            ):
+                runner.complete_step(pinata, clock.now)  # it broke
+            if all(s.status == StepStatus.COMPLETED for s in runner.steps.values()):
+                break
+        assert all(s.status == StepStatus.COMPLETED for s in runner.steps.values())
+        start = runner.program_start_time
+        # programStartOffset "60m"; afterStep start + offset "15m"
+        assert runner.steps["arrivals"].start_time - start == pytest.approx(
+            3600, abs=30
+        )
+        heat = runner.steps["heat-pizza"].start_time
+        assert heat - runner.steps["games"].start_time == pytest.approx(900, abs=30)
+
+
+@pytest.mark.unit
+def test_running_step_names_carry_no_debug_suffix(monkeypatch):
+    clock = _FakeClock()
+    monkeypatch.setattr(program_runner_module.time, "time", clock)
+    program = {
+        "programId": "p",
+        "name": "p",
+        "tracks": [
+            {
+                "trackId": "t",
+                "steps": [
+                    {
+                        "stepId": "boil",
+                        "name": "Boil",
+                        "duration": {"type": "fixed", "seconds": 600},
+                        "startTrigger": {"type": "programStart"},
+                    }
+                ],
+            }
+        ],
+    }
+    runner = ProgramRunner(program)
+    runner.start()
+    runner.command_queue.put("start_program")
+    runner.update()
+    clock.advance(60)
+    runner.update()
+    step = runner.steps["boil"]
+    assert step.status == StepStatus.RUNNING
+    step.get_progress(clock.now)
+    assert runner.get_step_display_info(step)["name"] == "Boil"

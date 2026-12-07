@@ -213,6 +213,11 @@ class Step:
         self.max_seconds = None
         self.default_seconds = None
 
+        # Durations are seconds or time strings ("30m", "1h30m"), like the
+        # trigger offsets and buffers below.
+        def seconds(value):
+            return float(parse_time_string(value))
+
         if "duration" in step_data:
             duration = step_data["duration"]
             if isinstance(duration, (int, float)):
@@ -223,12 +228,12 @@ class Step:
                 duration_type = duration.get("type", "fixed")
                 if duration_type == "fixed":
                     self.duration_type = DurationType.FIXED
-                    self.duration_seconds = float(duration["seconds"])
+                    self.duration_seconds = seconds(duration["seconds"])
                 elif duration_type == "variable":
                     self.duration_type = DurationType.VARIABLE
-                    self.min_seconds = float(duration.get("minSeconds", 0))
-                    self.max_seconds = float(duration.get("maxSeconds", float("inf")))
-                    self.default_seconds = float(
+                    self.min_seconds = seconds(duration.get("minSeconds", 0))
+                    self.max_seconds = seconds(duration.get("maxSeconds", float("inf")))
+                    self.default_seconds = seconds(
                         duration.get(
                             "defaultSeconds",
                             (
@@ -241,8 +246,8 @@ class Step:
                     self.manual_trigger_name = duration.get("triggerName")
                 elif duration_type == "indefinite" or duration_type == "manual":
                     self.duration_type = DurationType.INDEFINITE
-                    self.min_seconds = float(duration.get("minSeconds", 0))
-                    self.default_seconds = float(
+                    self.min_seconds = seconds(duration.get("minSeconds", 0))
+                    self.default_seconds = seconds(
                         duration.get("defaultSeconds", self.min_seconds + 60)
                     )
                     self.manual_trigger_name = duration.get("triggerName")
@@ -604,10 +609,6 @@ class Step:
                     )
                     return 0.0
                 progress = (elapsed / self.duration_seconds) * 100.0
-                # Debug: Store values for display
-                self._debug_elapsed = elapsed
-                self._debug_duration = self.duration_seconds
-                self._debug_progress = progress
                 return min(100.0, progress)
             elif self.duration_type == "variable":
                 if self.default_seconds is None or self.default_seconds == 0:
@@ -1935,18 +1936,13 @@ class ProgramRunner:
         progress = step.get_progress(self.current_time)
         remaining = step.get_remaining_time(self.current_time)
 
-        # Debug: Add timing info to status for selected step
-        debug_info = ""
-        if hasattr(step, "_debug_elapsed") and step.status == StepStatus.RUNNING:
-            debug_info = f" [DBG: e={step._debug_elapsed:.1f}s d={step._debug_duration:.1f}s p={step._debug_progress:.1f}%]"
-
         instance_count = self.instance_count(step)
         return {
             "id": step.step_id,
             "step_id": step.step_id,  # Add for backward compatibility
             "id_display": step.step_id,
             "row_type": "step",
-            "name": self.instance_step_name(step) + debug_info,
+            "name": self.instance_step_name(step),
             "base_name": step.base_name,
             "track": step.track_id,
             "track_display": self.display_track_id(step),
@@ -2616,7 +2612,7 @@ class ProgramRunner:
 
         # Offset time trigger
         elif trigger_type == "offset":
-            offset_seconds = float(start_trigger["offsetSeconds"])
+            offset_seconds = _signed_seconds(start_trigger["offsetSeconds"])
             reference_time = self.program_start_time
             if reference_time is None:
                 return False
@@ -2624,7 +2620,7 @@ class ProgramRunner:
 
         # Program start with offset trigger
         elif trigger_type == "programStartOffset":
-            offset_seconds = float(start_trigger["offsetSeconds"])
+            offset_seconds = _signed_seconds(start_trigger["offsetSeconds"])
             if self.program_start_time is None:
                 return False
             return current_time >= self.program_start_time + offset_seconds
