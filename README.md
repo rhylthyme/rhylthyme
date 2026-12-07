@@ -6,6 +6,8 @@
 
 The Python library and the `rhylthyme` command for real-time schedules: validate, plan and run programs of parallel tracks against a clock, and publish them as live timelines.
 
+![rhylthyme run: a three-hour birthday party plays out in twenty seconds; the piñata runs until someone marks it done](docs/demo/run.gif)
+
 ## A timeline in five commands: a birthday party
 
 Parents collect at 4:00. Working backwards from that: when does the cake go in
@@ -56,7 +58,7 @@ rhylthyme publish birthday-party.json --open --image party-preview.png
 
 # 5. a picture for the group chat, on the wall clock (needs Node.js)
 rhylthyme render birthday-party.json -o birthday-party.png \
-  --style web --palette vivid --label-overflow outside --start-at "$(date +%F)T12:50:00"
+  --style web --palette vivid --label-overflow outside --legend none --start-at "$(date +%F)T12:50:00"
 ```
 
 ![Eighth birthday party: the party, the kitchen and the setup crew on a wall-clock axis](https://raw.githubusercontent.com/rhylthyme/rhylthyme/main/examples/recipe/birthday-party.png)
