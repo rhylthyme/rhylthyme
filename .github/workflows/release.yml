@@ -1,0 +1,30 @@
+name: Release
+
+# Pushing a version tag creates the GitHub release, with notes generated from
+# the pull requests merged since the previous tag (grouped by
+# .github/release.yml). Publishing to PyPI stays a separate, manual step.
+#
+#   git tag v0.6.0 && git push origin v0.6.0
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # v0.6.0a0, v0.6.0b1 and v0.6.0rc1 are pre-releases.
+          prerelease=""
+          if [[ "$TAG" =~ (a|b|rc)[0-9]+$ ]]; then prerelease="--prerelease"; fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes --title "rhylthyme ${TAG#v}" $prerelease

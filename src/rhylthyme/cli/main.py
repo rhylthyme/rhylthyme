@@ -46,9 +46,9 @@ def get_environment_loader(environments_dir=None):
 # Set up the main CLI group
 def _default_schema_path():
     """Built-in program schema shipped with rhylthyme-spec."""
-    from rhylthyme_spec import get_program_schema_path
+    from rhylthyme.validate_program import default_program_schema_path
 
-    return get_program_schema_path()
+    return default_program_schema_path()
 
 
 @click.group()

@@ -363,3 +363,26 @@ def test_fractional_seconds_are_not_zero():
     assert parse_duration_to_seconds({"type": "fixed", "seconds": 2.5}) == 2.5
     assert parse_duration_to_seconds({"type": "fixed", "seconds": 5.0}) == 5
     assert parse_duration_to_seconds(True) == 0
+
+
+BIRTHDAY_PARTY = (
+    Path(__file__).resolve().parents[1] / "examples" / "recipe" / "birthday-party.json"
+)
+
+
+def test_validate_needs_no_schema_path(tmp_path, monkeypatch):
+    """The README's two-line example: no schema argument, from any directory."""
+    import rhylthyme
+
+    monkeypatch.chdir(tmp_path)  # no program_schema.json here
+    result = rhylthyme.validate_program_file_structured(str(BIRTHDAY_PARTY))
+    assert result["is_valid"], result["findings"]
+    assert rhylthyme.validate_program_file(str(BIRTHDAY_PARTY)) is True
+
+
+def test_library_and_command_share_a_default_schema():
+    from rhylthyme.cli.main import _default_schema_path
+    from rhylthyme.validate_program import default_program_schema_path
+
+    assert _default_schema_path() == default_program_schema_path()
+    assert Path(default_program_schema_path()).is_file()
