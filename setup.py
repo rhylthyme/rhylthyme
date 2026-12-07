@@ -19,7 +19,7 @@ def read_readme():
 
 setup(
     name="rhylthyme",
-    version="0.5.0",
+    version="0.6.0",
     description=(
         "Schedule work a person follows against a clock (recipes, lab protocols, "
         "run-of-shows, workouts): validate, plan and run it, and publish it as a "

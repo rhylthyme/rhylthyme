@@ -11,7 +11,7 @@ and runs programs. It has no network and no terminal dependencies; the
     >>> result["is_valid"], [f.code for f in result["findings"]]
 """
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 from .alert_checks import alert_findings, parse_alert_offset
 from .expand_replicates import expand_replicates
