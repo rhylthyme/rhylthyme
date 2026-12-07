@@ -11,7 +11,7 @@ import json
 import os
 import re
 import sys
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 from jsonschema import SchemaError, ValidationError, validate
@@ -766,9 +766,16 @@ def validate_program_structured(
     }
 
 
+def default_program_schema_path() -> str:
+    """The program schema shipped with rhylthyme-spec, as `rhylthyme validate` uses."""
+    from rhylthyme_spec import get_program_schema_path
+
+    return get_program_schema_path()
+
+
 def validate_program_file_structured(
     program_file: str,
-    schema_file: str = "program_schema.json",
+    schema_file: Optional[str] = None,
     verbose: bool = False,
     strict: bool = False,
     workcell: Any = None,
@@ -778,7 +785,10 @@ def validate_program_file_structured(
     Returns a dict with is_valid, schema_errors, logic_errors, warnings,
     findings (``{code, message, where, fix, severity}`` per finding; the
     schema 0.3.0 `instances` codes carry fix hints) and summary info.
+    ``schema_file`` defaults to the schema shipped with rhylthyme-spec.
     """
+    if schema_file is None:
+        schema_file = default_program_schema_path()
     schema = load_program_file(schema_file)
     program = load_program_file(program_file)
     is_valid, schema_errors = validate_program(program, schema)
@@ -814,7 +824,7 @@ def validate_program_file_structured(
 
 def validate_program_file(
     program_file: str,
-    schema_file: str = "program_schema.json",
+    schema_file: Optional[str] = None,
     verbose: bool = False,
     json_output: bool = False,
     strict: bool = False,

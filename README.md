@@ -75,9 +75,28 @@ pip install rhylthyme              # "rhylthyme[all]" adds `rhylthyme import` an
 ```
 
 ```python
-import rhylthyme, rhylthyme_spec
-result = rhylthyme.validate_program_file_structured("birthday-party.json", rhylthyme_spec.get_program_schema_path("0.3.0-alpha"))
+import rhylthyme
+result = rhylthyme.validate_program_file_structured("birthday-party.json")
 print(result["is_valid"], [f["code"] for f in result["findings"]])
+```
+
+## How the pieces fit
+
+```mermaid
+flowchart LR
+  spec["rhylthyme-spec<br/>the program format"]
+  importers["rhylthyme-importers<br/>recipes and protocols in"]
+  lib["<b>rhylthyme</b> (this repo)<br/>validate, plan, run, publish"]
+  timeline["rhylthyme-timeline<br/>timing engine, chart, player"]
+  mcp["rhylthyme-mcp<br/>for AI assistants"]
+  site["rhylthyme.com<br/>live timelines"]
+  spec --> lib
+  spec --> mcp
+  importers --> lib
+  lib -- render --> timeline
+  lib -- publish --> site
+  mcp -- publish --> site
+  timeline --> site
 ```
 
 ## Links
@@ -94,7 +113,19 @@ print(result["is_valid"], [f["code"] for f in result["findings"]])
 
 ## Contributing
 
-See the [contributing guide](https://docs.rhylthyme.com/development/contributing/); `make ci-test` runs the checks.
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/rhylthyme/rhylthyme?quickstart=1)
+
+The Codespace comes with this repository, the spec and the examples installed,
+ready for `make test-fast`; on your own machine,
+`bash .devcontainer/post-create.sh` inside a Python 3.12 virtualenv sets up
+the same thing. `make ci-test` runs every check CI runs.
+
+Good places to start are the issues labelled
+[`good first issue`](https://github.com/rhylthyme/rhylthyme/labels/good%20first%20issue);
+questions and ideas go in
+[Discussions](https://github.com/rhylthyme/rhylthyme/discussions). The
+[contributing guide](https://github.com/rhylthyme/.github/blob/main/CONTRIBUTING.md)
+says which repository a change belongs in.
 
 ## License
 
