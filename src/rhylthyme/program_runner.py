@@ -609,10 +609,6 @@ class Step:
                     )
                     return 0.0
                 progress = (elapsed / self.duration_seconds) * 100.0
-                # Debug: Store values for display
-                self._debug_elapsed = elapsed
-                self._debug_duration = self.duration_seconds
-                self._debug_progress = progress
                 return min(100.0, progress)
             elif self.duration_type == "variable":
                 if self.default_seconds is None or self.default_seconds == 0:
@@ -1940,18 +1936,13 @@ class ProgramRunner:
         progress = step.get_progress(self.current_time)
         remaining = step.get_remaining_time(self.current_time)
 
-        # Debug: Add timing info to status for selected step
-        debug_info = ""
-        if hasattr(step, "_debug_elapsed") and step.status == StepStatus.RUNNING:
-            debug_info = f" [DBG: e={step._debug_elapsed:.1f}s d={step._debug_duration:.1f}s p={step._debug_progress:.1f}%]"
-
         instance_count = self.instance_count(step)
         return {
             "id": step.step_id,
             "step_id": step.step_id,  # Add for backward compatibility
             "id_display": step.step_id,
             "row_type": "step",
-            "name": self.instance_step_name(step) + debug_info,
+            "name": self.instance_step_name(step),
             "base_name": step.base_name,
             "track": step.track_id,
             "track_display": self.display_track_id(step),

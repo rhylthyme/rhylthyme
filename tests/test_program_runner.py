@@ -1456,3 +1456,36 @@ class TestTimeStringDurations:
         )
         heat = runner.steps["heat-pizza"].start_time
         assert heat - runner.steps["games"].start_time == pytest.approx(900, abs=30)
+
+
+@pytest.mark.unit
+def test_running_step_names_carry_no_debug_suffix(monkeypatch):
+    clock = _FakeClock()
+    monkeypatch.setattr(program_runner_module.time, "time", clock)
+    program = {
+        "programId": "p",
+        "name": "p",
+        "tracks": [
+            {
+                "trackId": "t",
+                "steps": [
+                    {
+                        "stepId": "boil",
+                        "name": "Boil",
+                        "duration": {"type": "fixed", "seconds": 600},
+                        "startTrigger": {"type": "programStart"},
+                    }
+                ],
+            }
+        ],
+    }
+    runner = ProgramRunner(program)
+    runner.start()
+    runner.command_queue.put("start_program")
+    runner.update()
+    clock.advance(60)
+    runner.update()
+    step = runner.steps["boil"]
+    assert step.status == StepStatus.RUNNING
+    step.get_progress(clock.now)
+    assert runner.get_step_display_info(step)["name"] == "Boil"
