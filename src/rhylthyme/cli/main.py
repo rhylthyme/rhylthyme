@@ -164,11 +164,15 @@ def validate(
         import shutil
         import tempfile
 
-        from rhylthyme.environment_loader import set_default_loader
+        from rhylthyme.environment_loader import (
+            FallbackEnvironmentLoader,
+            set_default_loader,
+        )
 
         # The validator resolves a program's "environment" id through the default
-        # loader, so point that at a directory holding only this file. The
-        # directory and the loader last for this command only.
+        # loader, so point that at a directory holding only this file, falling back
+        # to the loader that was there before for any other id (built-in
+        # environments). The directory and the loader last for this command only.
         try:
             temp_dir = tempfile.mkdtemp()
         except OSError as e:
@@ -183,7 +187,8 @@ def validate(
             except OSError as e:
                 click.echo(f"Error setting up environment: {e}")
                 sys.exit(1)
-            previous = set_default_loader(EnvironmentLoader(temp_dir))
+            previous = set_default_loader(None)
+            set_default_loader(FallbackEnvironmentLoader(temp_dir, previous))
             try:
                 all_valid = _validate_files(
                     program_files, schema, verbose, json_output, strict, workcell
