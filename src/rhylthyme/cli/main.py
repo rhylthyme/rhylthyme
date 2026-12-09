@@ -131,51 +131,74 @@ def validate(
     toolType (a galago tool type, or a LabMCP server such as labmcp-ika).
     """
     # Set up environment for validation if specified
+    env_file = None
     if environment:
-        import shutil
-        import tempfile
         from pathlib import Path
 
-        try:
-            # Validate that environment file exists and is valid JSON/YAML
-            env_file = Path(environment)
-            if not env_file.exists():
-                click.echo(f"Error: Environment file '{environment}' not found.")
-                sys.exit(1)
-
-            # Try to load the environment file to validate it
-            from rhylthyme.validate_program import load_program_file
-
-            try:
-                env_data = load_program_file(environment)
-                # Basic validation that it looks like an environment file
-                if not isinstance(env_data, dict) or "environmentId" not in env_data:
-                    click.echo(
-                        f"Error: '{environment}' does not appear to be a valid environment file."
-                    )
-                    sys.exit(1)
-            except Exception as e:
-                click.echo(f"Error: Invalid environment file '{environment}': {e}")
-                sys.exit(1)
-
-            # Create a temporary directory structure for the environment
-            temp_dir = Path(tempfile.mkdtemp())
-            env_dir = temp_dir / "environments"
-            env_dir.mkdir()
-
-            # Copy the environment file to the temp directory with a standard name
-            shutil.copy2(env_file, env_dir / "temp_environment.json")
-
-            # Set up environment loader to use this directory
-            global _environment_loader
-            _environment_loader = EnvironmentLoader(str(env_dir))
-        except SystemExit:
-            raise  # Re-raise sys.exit calls
-        except Exception as e:
-            click.echo(f"Error setting up environment: {e}")
+        # Validate that environment file exists and is valid JSON/YAML
+        env_file = Path(environment)
+        if not env_file.exists():
+            click.echo(f"Error: Environment file '{environment}' not found.")
             sys.exit(1)
 
-    # Validate all program files
+        # Try to load the environment file to validate it
+        from rhylthyme.validate_program import load_program_file
+
+        try:
+            env_data = load_program_file(environment)
+        except Exception as e:
+            click.echo(f"Error: Invalid environment file '{environment}': {e}")
+            sys.exit(1)
+        # Basic validation that it looks like an environment file
+        if not isinstance(env_data, dict) or "environmentId" not in env_data:
+            click.echo(
+                f"Error: '{environment}' does not appear to be a valid environment file."
+            )
+            sys.exit(1)
+
+    if env_file is None:
+        all_valid = _validate_files(
+            program_files, schema, verbose, json_output, strict, workcell
+        )
+    else:
+        import shutil
+        import tempfile
+
+        from rhylthyme.environment_loader import set_default_loader
+
+        # The validator resolves a program's "environment" id through the default
+        # loader, so point that at a directory holding only this file. The
+        # directory and the loader last for this command only.
+        try:
+            temp_dir = tempfile.mkdtemp()
+        except OSError as e:
+            click.echo(f"Error setting up environment: {e}")
+            sys.exit(1)
+        try:
+            suffix = (
+                env_file.suffix if env_file.suffix in (".yaml", ".yml") else ".json"
+            )
+            try:
+                shutil.copy2(env_file, Path(temp_dir) / f"environment{suffix}")
+            except OSError as e:
+                click.echo(f"Error setting up environment: {e}")
+                sys.exit(1)
+            previous = set_default_loader(EnvironmentLoader(temp_dir))
+            try:
+                all_valid = _validate_files(
+                    program_files, schema, verbose, json_output, strict, workcell
+                )
+            finally:
+                set_default_loader(previous)
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+    if not all_valid:
+        sys.exit(1)
+
+
+def _validate_files(program_files, schema, verbose, json_output, strict, workcell):
+    """Validate every program file; True when all of them are valid."""
     all_valid = True
     for program_file in program_files:
         success = validate_program_file(
@@ -183,9 +206,7 @@ def validate(
         )
         if not success:
             all_valid = False
-
-    if not all_valid:
-        sys.exit(1)
+    return all_valid
 
 
 # Run command

@@ -309,6 +309,21 @@ def get_default_loader() -> EnvironmentLoader:
     return _default_loader
 
 
+def set_default_loader(
+    loader: Optional[EnvironmentLoader],
+) -> Optional[EnvironmentLoader]:
+    """Replace the default environment loader and return the one it replaced.
+
+    The validator and :func:`load_resource_constraints` resolve a program's
+    ``"environment": "<id>"`` through the default loader. Pass the returned
+    value back to restore it; ``None`` means "create a fresh one on next use".
+    """
+    global _default_loader
+    previous = _default_loader
+    _default_loader = loader
+    return previous
+
+
 def load_resource_constraints(program_data: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
     Load resource constraints for a program, handling both embedded and environment-based constraints.
