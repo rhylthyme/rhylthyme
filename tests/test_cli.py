@@ -100,29 +100,62 @@ class TestCLIValidation:
             assert "error" in result.output.lower() or "schema" in result.output.lower()
 
     def test_validate_with_environment(
-        self, cli_runner, kitchen_program_file, kitchen_environment_file
+        self, cli_runner, kitchen_program, kitchen_environment, temp_dir, monkeypatch
     ):
-        """Test validating a program with environment."""
+        """`-e ENV_FILE` supplies the environment a program refers to by id."""
+        import tempfile
+
+        from rhylthyme import environment_loader
         from rhylthyme.cli.main import cli
 
+        kitchen_environment["environmentId"] = "my-private-kitchen"
+        environment_file = os.path.join(temp_dir, "my_env.json")
+        with open(environment_file, "w") as f:
+            json.dump(kitchen_environment, f)
+        kitchen_program["environment"] = "my-private-kitchen"
+        program_file = os.path.join(temp_dir, "breakfast_schedule.json")
+        with open(program_file, "w") as f:
+            json.dump(kitchen_program, f)
+
+        scratch = os.path.join(temp_dir, "scratch")
+        os.makedirs(scratch)
+        monkeypatch.setattr(tempfile, "tempdir", scratch)
+        loader_before = environment_loader._default_loader
+
+        without = cli_runner.invoke(cli, ["validate", program_file])
+        assert without.exit_code == 1, without.output
+        assert "Referenced environment 'my-private-kitchen' not found" in without.output
+
         result = cli_runner.invoke(
-            cli, ["validate", kitchen_program_file, "-e", kitchen_environment_file]
+            cli, ["validate", program_file, "-e", environment_file]
+        )
+        assert result.exit_code == 0, result.output
+        assert "is valid" in result.output
+
+        # The command leaves nothing behind: no temporary directory, and the
+        # default loader is the one that was there before.
+        assert os.listdir(scratch) == []
+        assert environment_loader._default_loader is loader_before
+        again = cli_runner.invoke(cli, ["validate", program_file])
+        assert again.exit_code == 1, again.output
+
+    def test_set_default_loader_returns_the_loader_it_replaced(self, temp_dir):
+        """`set_default_loader` swaps the default loader and hands back the old one."""
+        from rhylthyme import environment_loader
+        from rhylthyme.environment_loader import (
+            EnvironmentLoader,
+            get_default_loader,
+            set_default_loader,
         )
 
-        # The test might fail if schema is not available or environment file issues
-        if "schema" in result.output.lower() and "not found" in result.output.lower():
-            pytest.skip("Schema file not available for validation")
-
-        if result.exit_code == 0:
-            assert "is valid" in result.output
-        elif result.exit_code == 2:
-            # Click argument parsing error - environment file format issue
-            print(f"\nEnvironment validation output: {result.output}")
-            assert "error" in result.output.lower() or "usage" in result.output.lower()
-        else:
-            # Other validation errors
-            print(f"\nValidation output: {result.output}")
-            assert "error" in result.output.lower()
+        before = environment_loader._default_loader
+        mine = EnvironmentLoader(temp_dir)
+        try:
+            assert set_default_loader(mine) is before
+            assert get_default_loader() is mine
+        finally:
+            assert set_default_loader(before) is mine
+        assert environment_loader._default_loader is before
 
     def test_validate_nonexistent_file(self, cli_runner):
         """Test validating a nonexistent file."""
