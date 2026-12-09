@@ -166,18 +166,46 @@ class TestCLIValidation:
         assert result.exit_code != 0
         assert "error" in result.output.lower()
 
-    def test_validate_invalid_json(self, cli_runner, temp_dir):
-        """Test validating invalid JSON."""
+    @pytest.mark.parametrize(
+        ("filename", "content"),
+        [("broken.json", '{"tracks": ['), ("broken.yaml", "tracks: [")],
+    )
+    def test_validate_malformed_program(self, cli_runner, tmp_path, filename, content):
         from rhylthyme.cli.main import cli
 
-        invalid_file = os.path.join(temp_dir, "invalid.json")
-        with open(invalid_file, "w") as f:
-            f.write("{ invalid json }")
+        program = tmp_path / filename
+        program.write_text(content, encoding="utf-8")
+        result = cli_runner.invoke(cli, ["validate", str(program)])
 
-        result = cli_runner.invoke(cli, ["validate", invalid_file])
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit)
+        assert len(result.output.splitlines()) == 1
+        assert filename in result.output
+        assert "line" in result.output
+        assert "column" in result.output
 
-        assert result.exit_code != 0
-        # Should handle JSON parsing errors gracefully
+        result = cli_runner.invoke(cli, ["validate", "--json", str(program)])
+
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit)
+        report = json.loads(result.output)
+        assert report["is_valid"] is False
+        assert filename in report["schema_errors"][0]
+        assert report["findings"][0]["message"] == report["schema_errors"][0]
+
+    def test_validate_continues_after_malformed_file(
+        self, cli_runner, tmp_path, simple_program_file
+    ):
+        from rhylthyme.cli.main import cli
+
+        broken = tmp_path / "broken.json"
+        broken.write_text('{"tracks": [', encoding="utf-8")
+        result = cli_runner.invoke(cli, ["validate", str(broken), simple_program_file])
+
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit)
+        assert "broken.json" in result.output
+        assert f"{simple_program_file} is valid" in result.output
 
     def test_validate_invalid_program(self, cli_runner, programs_dir):
         """Test validating a program with missing required fields."""
