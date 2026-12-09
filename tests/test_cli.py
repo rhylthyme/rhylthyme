@@ -139,6 +139,56 @@ class TestCLIValidation:
         again = cli_runner.invoke(cli, ["validate", program_file])
         assert again.exit_code == 1, again.output
 
+    def test_validate_with_environment_keeps_built_in_environments(
+        self, cli_runner, kitchen_program, kitchen_environment, temp_dir
+    ):
+        """With `-e`, a second program naming a built-in environment still validates."""
+        import copy
+
+        from rhylthyme import environment_loader
+        from rhylthyme.cli.main import cli
+        from rhylthyme.environment_loader import EnvironmentLoader, set_default_loader
+
+        # Stand in for the built-in environments: the loader `validate` finds without -e.
+        builtin_dir = os.path.join(temp_dir, "builtin")
+        os.makedirs(builtin_dir)
+        builtin_env = copy.deepcopy(kitchen_environment)
+        builtin_env["environmentId"] = "shared-kitchen"
+        with open(os.path.join(builtin_dir, "shared-kitchen.json"), "w") as f:
+            json.dump(builtin_env, f)
+
+        private_env = copy.deepcopy(kitchen_environment)
+        private_env["environmentId"] = "my-private-kitchen"
+        environment_file = os.path.join(temp_dir, "my_env.json")
+        with open(environment_file, "w") as f:
+            json.dump(private_env, f)
+
+        programs = []
+        for name, env_id in (
+            ("mine.json", "my-private-kitchen"),
+            ("shared.json", "shared-kitchen"),
+        ):
+            program = copy.deepcopy(kitchen_program)
+            program["environment"] = env_id
+            path = os.path.join(temp_dir, name)
+            with open(path, "w") as f:
+                json.dump(program, f)
+            programs.append(path)
+
+        builtin = EnvironmentLoader(builtin_dir)
+        previous = set_default_loader(builtin)
+        try:
+            result = cli_runner.invoke(
+                cli, ["validate", *programs, "-e", environment_file]
+            )
+            assert result.exit_code == 0, result.output
+            assert "not found" not in result.output
+            assert result.output.count("is valid") == 2, result.output
+            # The built-in loader is put back afterwards.
+            assert environment_loader._default_loader is builtin
+        finally:
+            set_default_loader(previous)
+
     def test_set_default_loader_returns_the_loader_it_replaced(self, temp_dir):
         """`set_default_loader` swaps the default loader and hands back the old one."""
         from rhylthyme import environment_loader

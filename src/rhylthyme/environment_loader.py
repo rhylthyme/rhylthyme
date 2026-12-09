@@ -298,6 +298,27 @@ class EnvironmentLoader:
 
 
 # Global instance for convenient access
+class FallbackEnvironmentLoader(EnvironmentLoader):
+    """Looks in its own directory first, then asks another loader.
+
+    ``rhylthyme validate -e ENV_FILE`` uses this, so a program that names
+    ENV_FILE's environment and one that names a built-in environment can be
+    validated in the same command.
+    """
+
+    def __init__(
+        self, environments_dir: str, fallback: Optional[EnvironmentLoader] = None
+    ):
+        super().__init__(environments_dir)
+        self.fallback = fallback if fallback is not None else EnvironmentLoader()
+
+    def load_environment(self, environment_id: str) -> Dict[str, Any]:
+        try:
+            return super().load_environment(environment_id)
+        except FileNotFoundError:
+            return self.fallback.load_environment(environment_id)
+
+
 _default_loader = None
 
 
