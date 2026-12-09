@@ -120,7 +120,9 @@ class TestCLIValidation:
         scratch = os.path.join(temp_dir, "scratch")
         os.makedirs(scratch)
         monkeypatch.setattr(tempfile, "tempdir", scratch)
-        loader_before = environment_loader._default_loader
+        # The first `validate` creates the default loader if no earlier test did,
+        # so create it now: the -e run must hand back this same one.
+        loader_before = environment_loader.get_default_loader()
 
         without = cli_runner.invoke(cli, ["validate", program_file])
         assert without.exit_code == 1, without.output
