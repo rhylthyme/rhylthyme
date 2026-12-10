@@ -405,6 +405,7 @@ class TestRunProgramWritesRecord:
             runner = fn.__closure__[0].cell_contents if fn.__closure__ else None
             captured["runner"] = runner
             runner.start()
+            runner.command_queue.put("start_program")
             for _ in range(6):
                 clock.advance(0.5)
                 runner.update()
@@ -444,6 +445,7 @@ class TestRunProgramWritesRecord:
         def fake_wrapper(fn):
             runner = fn.__closure__[0].cell_contents
             runner.start()
+            runner.command_queue.put("start_program")
             for _ in range(4):
                 clock.advance(0.5)
                 runner.update()

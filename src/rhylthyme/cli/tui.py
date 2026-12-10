@@ -1028,7 +1028,12 @@ def main():
         "--validate", action="store_true", help="Validate the program before running"
     )
     parser.add_argument(
-        "--auto-start", action="store_true", help="Automatically start the program"
+        "--auto-start",
+        action="store_true",
+        help=(
+            "Start the clock as soon as the UI opens instead of waiting for 's' "
+            "(the program's startTrigger is not consulted)"
+        ),
     )
 
     args = parser.parse_args()

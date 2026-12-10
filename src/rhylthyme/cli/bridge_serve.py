@@ -264,10 +264,10 @@ def serve(
                 schema_file,
                 time_scale,
                 False,  # validated in check_start
-                # auto_start=False: the clock runs as soon as the runner opens.
-                # (auto_start=True honours a program's manual start trigger and
-                # would wait for someone to press 's' at the lab machine.)
-                False,
+                # auto_start=True: a run started from the web runs as soon as
+                # the runner opens, rather than waiting for someone to press
+                # 's' at the lab machine.
+                True,
                 None,
                 record=record,
                 factor_prompt=False,
