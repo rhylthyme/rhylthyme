@@ -832,6 +832,36 @@ def validate_program_file_structured(
     }
 
 
+def validate_program_file_result(
+    program_file: str,
+    schema_file: Optional[str] = None,
+    verbose: bool = False,
+    strict: bool = False,
+    workcell: Any = None,
+) -> dict:
+    """
+    The machine-readable result for one program file, as ``--json`` prints it.
+    It is the structured result plus ``file``, the path as it was given. A file
+    that cannot be parsed gives a result too (``is_valid`` false, one
+    ``parse_error`` finding) rather than an exception.
+    """
+    try:
+        result = validate_program_file_structured(
+            program_file, schema_file, verbose, strict, workcell
+        )
+    except _ProgramParseError as exc:
+        message = str(exc)
+        result = {
+            "is_valid": False,
+            "schema_errors": [message],
+            "logic_errors": [],
+            "warnings": [],
+            "findings": [Finding.legacy_error("parse_error", message).to_dict()],
+            "summary": {},
+        }
+    return {"file": str(program_file), **result}
+
+
 def validate_program_file(
     program_file: str,
     schema_file: Optional[str] = None,
@@ -845,28 +875,21 @@ def validate_program_file(
     If json_output is True, print machine-readable JSON result.
     If strict is True, enforce all tasks must be defined in resourceConstraints.
     """
+    if json_output:
+        import json as _json
+
+        result = validate_program_file_result(
+            program_file, schema_file, verbose, strict, workcell
+        )
+        print(_json.dumps(result, indent=2))
+        return result["is_valid"]
     try:
         result = validate_program_file_structured(
             program_file, schema_file, verbose, strict, workcell
         )
     except _ProgramParseError as exc:
-        message = str(exc)
-        if not json_output:
-            print(message)
-            return False
-        result = {
-            "is_valid": False,
-            "schema_errors": [message],
-            "logic_errors": [],
-            "warnings": [],
-            "findings": [Finding.legacy_error("parse_error", message).to_dict()],
-            "summary": {},
-        }
-    if json_output:
-        import json as _json
-
-        print(_json.dumps(result, indent=2))
-        return result["is_valid"]
+        print(str(exc))
+        return False
     # Default: print human-readable output
     print(f"Validating {program_file}...")
     valid = result["is_valid"]

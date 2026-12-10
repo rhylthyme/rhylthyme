@@ -6,6 +6,7 @@ This module provides the command-line interface for the Rhylthyme package,
 allowing users to validate and run real-time program schedules.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -16,7 +17,10 @@ import click
 from rhylthyme.cli.tui import run_program
 from rhylthyme.environment_loader import EnvironmentLoader
 from rhylthyme.program_planner import plan_program
-from rhylthyme.validate_program import validate_program_file
+from rhylthyme.validate_program import (
+    validate_program_file,
+    validate_program_file_result,
+)
 
 # Global environment loader instance
 _environment_loader = None
@@ -203,7 +207,20 @@ def validate(
 
 
 def _validate_files(program_files, schema, verbose, json_output, strict, workcell):
-    """Validate every program file; True when all of them are valid."""
+    """Validate every program file; True when all of them are valid.
+
+    With ``--json`` and several files the results are printed as one JSON array,
+    so the output parses. One file prints its single object, as it always has.
+    """
+    if json_output and len(program_files) > 1:
+        results = [
+            validate_program_file_result(
+                program_file, schema, verbose, strict, workcell
+            )
+            for program_file in program_files
+        ]
+        click.echo(json.dumps(results, indent=2))
+        return all(result["is_valid"] for result in results)
     all_valid = True
     for program_file in program_files:
         success = validate_program_file(
