@@ -1651,9 +1651,14 @@ class ProgramRunner:
             step_id: Optional specific step ID to trigger (if multiple steps have the same trigger name)
         """
         if trigger_name == "start_program":
+            # A waiting run has no clock yet (current_time is 0.0), so anchor
+            # it at the press, as the plain start_program command does. A run
+            # that has already started keeps its clock.
+            if self.program_start_time is None or not self.program_started:
+                self.program_start_time = time.time()
+                self.current_time = self.program_start_time
             self.is_running = True
             self.program_started = True
-            self.program_start_time = self.current_time
             self.status_message = "Program started."
             self.emit_event(
                 "program_started",

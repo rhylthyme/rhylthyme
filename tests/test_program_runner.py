@@ -1495,6 +1495,23 @@ def test_running_step_names_carry_no_debug_suffix(monkeypatch):
 class TestAutoStartDecidesWhetherTheRunWaits:
     """``--auto-start`` starts the clock; without it the run waits for 's' (#15)."""
 
+    def test_start_trigger_on_a_waiting_run_starts_the_clock_at_the_press(
+        self, simple_program, monkeypatch
+    ):
+        """The trigger path must not anchor the clock at the waiting run's 0.0."""
+        clock = _FakeClock()
+        monkeypatch.setattr(program_runner_module.time, "time", clock)
+        runner = ProgramRunner(simple_program)
+        runner.start()
+
+        clock.advance(30)
+        runner.trigger_manual_step("start_program")
+        runner.update()
+
+        assert runner.program_started is True
+        assert runner.program_start_time == clock.now
+        assert runner.current_time == clock.now
+
     def test_without_auto_start_the_run_waits_for_s(self, simple_program, monkeypatch):
         clock = _FakeClock()
         monkeypatch.setattr(program_runner_module.time, "time", clock)
