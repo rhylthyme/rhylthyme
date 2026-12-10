@@ -209,6 +209,59 @@ class TestCLIValidation:
             assert set_default_loader(before) is mine
         assert environment_loader._default_loader is before
 
+    def test_validate_json_with_several_files_is_one_array(
+        self, cli_runner, simple_program, simple_program_file, tmp_path
+    ):
+        """`--json` with several files prints one array that parses, with a `file` per result."""
+        from rhylthyme.cli.main import cli
+
+        del simple_program["tracks"]
+        invalid = tmp_path / "invalid.json"
+        invalid.write_text(json.dumps(simple_program), encoding="utf-8")
+        broken = tmp_path / "broken.json"
+        broken.write_text("{ not json", encoding="utf-8")
+
+        result = cli_runner.invoke(
+            cli,
+            ["validate", "--json", simple_program_file, str(invalid), str(broken)],
+        )
+
+        assert result.exit_code == 1
+        reports = json.loads(result.output)
+        assert [r["file"] for r in reports] == [
+            simple_program_file,
+            str(invalid),
+            str(broken),
+        ]
+        assert [r["is_valid"] for r in reports] == [True, False, False]
+        assert reports[0]["summary"]["programId"] == "simple-test"
+        assert reports[2]["findings"][0]["code"] == "parse_error"
+
+    def test_validate_json_with_several_valid_files_exits_zero(
+        self, cli_runner, simple_program_file
+    ):
+        from rhylthyme.cli.main import cli
+
+        result = cli_runner.invoke(
+            cli, ["validate", "--json", simple_program_file, simple_program_file]
+        )
+
+        assert result.exit_code == 0
+        assert [r["is_valid"] for r in json.loads(result.output)] == [True, True]
+
+    def test_validate_json_with_one_file_is_still_one_object(
+        self, cli_runner, simple_program_file
+    ):
+        from rhylthyme.cli.main import cli
+
+        result = cli_runner.invoke(cli, ["validate", "--json", simple_program_file])
+
+        assert result.exit_code == 0
+        report = json.loads(result.output)
+        assert isinstance(report, dict)
+        assert report["is_valid"] is True
+        assert report["file"] == simple_program_file
+
     def test_validate_nonexistent_file(self, cli_runner):
         """Test validating a nonexistent file."""
         from rhylthyme.cli.main import cli
