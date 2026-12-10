@@ -1380,6 +1380,7 @@ def test_main_loop_leaves_by_itself_after_a_web_started_run(screen, monkeypatch)
     for step in list(runner.steps.values()):
         if step.instrument:
             step.instrument = None  # hand steps only: the run finishes on timers
+            step.instrument_blocking = False
             step.duration_type = DurationType.FIXED
             step.duration_seconds = 1
     assert not pr.run_finished(runner)

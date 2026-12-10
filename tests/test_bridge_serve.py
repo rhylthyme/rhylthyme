@@ -176,7 +176,7 @@ def test_serve_waits_starts_the_run_and_answers(tmp_path):
     [(args, kw)] = runs
     # Positional (file, schema, time_scale, validate, auto_start, environment):
     # a web-started run must not wait for someone to press 's'.
-    assert args[4] is False
+    assert args[4] is True
     assert kw["program_data"] == PROGRAM and kw["program_id"] == PID
     assert kw["bridge"] and kw["exit_when_done"] and kw["workcell"] == WORKCELL
     tables = [t for t, _ in rest.rows]

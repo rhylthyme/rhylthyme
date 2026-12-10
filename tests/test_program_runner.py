@@ -1489,3 +1489,102 @@ def test_running_step_names_carry_no_debug_suffix(monkeypatch):
     assert step.status == StepStatus.RUNNING
     step.get_progress(clock.now)
     assert runner.get_step_display_info(step)["name"] == "Boil"
+
+
+@pytest.mark.unit
+class TestAutoStartDecidesWhetherTheRunWaits:
+    """``--auto-start`` starts the clock; without it the run waits for 's' (#15)."""
+
+    def test_without_auto_start_the_run_waits_for_s(self, simple_program, monkeypatch):
+        clock = _FakeClock()
+        monkeypatch.setattr(program_runner_module.time, "time", clock)
+        runner = ProgramRunner(simple_program)
+        events = []
+        runner.add_event_listener(lambda name, data: events.append(name))
+
+        runner.start()
+
+        assert runner.is_running is False
+        assert runner.program_started is False
+        assert runner.program_start_time is None
+        assert runner.current_time == 0.0
+        assert "waiting for manual start" in runner.status_message
+        assert events == []
+
+        # 's' sends start_program: the clock runs from the press, not from
+        # the time the screen was opened.
+        clock.advance(30)
+        runner.command_queue.put("start_program")
+        runner.update()
+
+        assert runner.is_running is True
+        assert runner.program_started is True
+        assert runner.program_start_time == clock.now
+        assert runner.current_time == clock.now
+        assert runner.status_message == "Program started manually."
+        assert events.count("program_started") == 1
+        assert events[0] == "program_started"
+        assert runner.steps["step1"].status == StepStatus.RUNNING
+
+    def test_auto_start_runs_at_once_whatever_the_program_trigger_says(
+        self, simple_program, monkeypatch
+    ):
+        for trigger in (None, {"type": "manual"}, {"type": "absolute"}):
+            program = copy.deepcopy(simple_program)
+            if trigger is None:
+                program.pop("startTrigger", None)
+            else:
+                program["startTrigger"] = trigger
+            clock = _FakeClock()
+            monkeypatch.setattr(program_runner_module.time, "time", clock)
+            runner = ProgramRunner(program, auto_start=True)
+            events = []
+            runner.add_event_listener(lambda name, data: events.append(name))
+
+            runner.start()
+
+            assert runner.is_running is True, trigger
+            assert runner.program_started is True, trigger
+            assert runner.program_start_time == clock.now, trigger
+            assert "Program running" in runner.status_message, trigger
+            assert events == ["program_started"], trigger
+
+            runner.update()
+            assert runner.steps["step1"].status == StepStatus.RUNNING, trigger
+
+    def test_a_waiting_run_starts_no_step_and_is_not_finished(
+        self, simple_program, monkeypatch
+    ):
+        clock = _FakeClock()
+        monkeypatch.setattr(program_runner_module.time, "time", clock)
+        runner = ProgramRunner(simple_program)
+
+        runner.start()
+        for _ in range(5):
+            clock.advance(10)
+            runner.update()
+
+        # Nothing has run, and the clock has not moved: an exit-when-done loop
+        # must keep waiting instead of treating the run as complete.
+        assert all(s.status == StepStatus.PENDING for s in runner.steps.values())
+        assert runner.current_time == 0.0
+        assert tui_module.run_finished(runner) is False
+
+    def test_the_trigger_menu_offers_start_while_the_run_waits(
+        self, simple_program, monkeypatch
+    ):
+        clock = _FakeClock()
+        monkeypatch.setattr(program_runner_module.time, "time", clock)
+        # The program's own trigger is absolute, so the old code offered no way
+        # to start it by hand while it waited.
+        simple_program["startTrigger"] = {"type": "absolute"}
+        runner = ProgramRunner(simple_program)
+        runner.start()
+
+        ids = [trigger["id"] for trigger in runner.get_available_triggers()]
+        assert "start_program" in ids
+
+        runner.command_queue.put("start_program")
+        runner.update()
+        ids = [trigger["id"] for trigger in runner.get_available_triggers()]
+        assert "start_program" not in ids

@@ -1011,47 +1011,35 @@ class ProgramRunner:
             step.task_fractions[tool] = 1.0
 
     def start(self) -> None:
-        """Start the program execution."""
+        """
+        Start the program execution, or wait for 's' without ``auto_start``.
+
+        ``auto_start`` is the only thing that decides whether the clock runs
+        from here: the program's own ``startTrigger`` is not consulted, since a
+        program-level absolute or offset start is not implemented. A waiting
+        run has not started: no clock, no ``program_started`` event and no step
+        (instrument steps included) is started until ``start_program`` arrives.
+        """
+        if not self.auto_start:
+            self.is_running = False
+            self.program_started = False
+            self.program_start_time = None
+            self.current_time = 0.0
+            self.status_message = (
+                "Program waiting for manual start. Press 's' to start."
+            )
+            return
+
         self.program_start_time = time.time()
         self.current_time = self.program_start_time
         self.is_running = True
         self.program_started = True
+        self.status_message = "Program running. Press 'p' to pause, 'q' to quit."
 
-        # If auto_start is False, set the program to wait for manual start
-        if not self.auto_start:
-            # The clock is running from here (is_running stays True), so say
-            # so: instrument steps may already be sending commands.
-            self.status_message = "Program running. Press 'p' to pause, 'q' to quit."
-            self.emit_event(
-                "program_started",
-                {"time": self.program_start_time, "wall_time": time.time()},
-            )
-            return
-
-        # Process the program start trigger
-        start_trigger = self.program.get("startTrigger", {})
-        trigger_type = start_trigger.get("type", "manual")
-
-        if trigger_type == "absolute":
-            # For absolute time, we would wait until the specified time
-            # For simplicity, we'll just start immediately in this example
-            self.status_message = "Program started with absolute time trigger."
-        elif trigger_type == "offset":
-            # For offset, we would wait for the specified offset
-            # For simplicity, we'll just start immediately in this example
-            self.status_message = "Program started with offset trigger."
-        elif trigger_type == "manual":
-            # For manual, we wait for user input
-            self.status_message = (
-                "Program waiting for manual start. Press 's' to start."
-            )
-            self.is_running = False
-
-        if self.is_running:
-            self.emit_event(
-                "program_started",
-                {"time": self.program_start_time, "wall_time": time.time()},
-            )
+        self.emit_event(
+            "program_started",
+            {"time": self.program_start_time, "wall_time": time.time()},
+        )
 
     def update(self) -> None:
         """Update the program state."""
@@ -1805,11 +1793,9 @@ class ProgramRunner:
         """
         available_triggers: List[Dict[str, Any]] = []
 
-        # Check for program start trigger
-        if (
-            not self.is_running
-            and self.program.get("startTrigger", {}).get("type") == "manual"
-        ):
+        # A run that has not started yet can always be started by hand, whatever
+        # the program's startTrigger says (see start()).
+        if not self.is_running and not self.program_started:
             available_triggers.append(
                 {"id": "start_program", "name": "Start Program", "type": "program"}
             )

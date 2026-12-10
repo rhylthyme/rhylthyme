@@ -257,7 +257,10 @@ def _validate_files(program_files, schema, verbose, json_output, strict, workcel
 @click.option(
     "--auto-start",
     is_flag=True,
-    help="Automatically start the program without waiting for manual trigger",
+    help=(
+        "Start the clock as soon as the program opens, instead of waiting for "
+        "'s' (the program's startTrigger is not consulted)"
+    ),
 )
 @click.option(
     "--runs-dir",
