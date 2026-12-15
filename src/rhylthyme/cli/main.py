@@ -84,8 +84,11 @@ def cli(ctx, environments_dir):
 @click.option(
     "--schema",
     type=click.Path(exists=True),
-    default=lambda: _default_schema_path(),
-    help="Path to the schema file (default: built-in schema)",
+    default=None,
+    help=(
+        "Path to the schema file (default: the built-in schema the program "
+        "names in $schema, else the one its schemaVersion selects)"
+    ),
 )
 @click.option(
     "-e",
@@ -237,8 +240,11 @@ def _validate_files(program_files, schema, verbose, json_output, strict, workcel
 @click.option(
     "--schema",
     type=click.Path(exists=True),
-    default=lambda: _default_schema_path(),
-    help="Path to the schema file (default: built-in schema)",
+    default=None,
+    help=(
+        "Path to the schema file (default: the built-in schema the program "
+        "names in $schema, else the one its schemaVersion selects)"
+    ),
 )
 @click.option(
     "-e",
@@ -491,7 +497,7 @@ def bridge(
         )
     run_program(
         program_file,
-        _default_schema_path(),
+        None,
         time_scale,
         True,
         False,

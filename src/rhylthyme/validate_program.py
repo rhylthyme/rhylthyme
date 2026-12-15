@@ -777,10 +777,24 @@ def validate_program_structured(
 
 
 def default_program_schema_path() -> str:
-    """The program schema shipped with rhylthyme-spec, as `rhylthyme validate` uses."""
+    """rhylthyme-spec's default program schema (for callers with no program at hand)."""
     from rhylthyme_spec import get_program_schema_path
 
     return get_program_schema_path()
+
+
+def program_schema_path_for(program: dict) -> str:
+    """The rhylthyme-spec schema a program is checked against.
+
+    Its ``$schema`` link names the version when it points at a program schema
+    (https://www.rhylthyme.com/static/schema/program_schema_<version>.json);
+    otherwise ``schemaVersion`` picks it (0.3.x: 0.3.0-alpha, else
+    0.2.0-alpha). Raises ValueError when ``$schema`` names a version the
+    installed rhylthyme-spec does not ship.
+    """
+    from rhylthyme_spec import get_program_schema_path_for
+
+    return get_program_schema_path_for(program)
 
 
 def validate_program_file_structured(
@@ -795,12 +809,30 @@ def validate_program_file_structured(
     Returns a dict with is_valid, schema_errors, logic_errors, warnings,
     findings (``{code, message, where, fix, severity}`` per finding; the
     schema 0.3.0 `instances` codes carry fix hints) and summary info.
-    ``schema_file`` defaults to the schema shipped with rhylthyme-spec.
+    ``schema_file`` defaults to the rhylthyme-spec schema the program names
+    (see ``program_schema_path_for``); ``schema`` in the result is the file used.
     """
-    if schema_file is None:
-        schema_file = default_program_schema_path()
-    schema = load_program_file(schema_file)
     program = load_program_file(program_file)
+    if schema_file is None:
+        try:
+            schema_file = program_schema_path_for(program)
+        except ValueError as exc:
+            message = str(exc)
+            return {
+                "is_valid": False,
+                "schema": None,
+                "schema_errors": [message],
+                "logic_errors": [],
+                "warnings": [],
+                "findings": [
+                    Finding.legacy_error("schema_error", message, "program").to_dict()
+                ],
+                "summary": {
+                    "programId": program.get("programId"),
+                    "name": program.get("name"),
+                },
+            }
+    schema = load_program_file(schema_file)
     is_valid, schema_errors = validate_program(program, schema)
     # Logic checks run on the unexpanded program, so the schema 0.3.0
     # `instances` / `replicates` checks see the authored declarations.
@@ -824,6 +856,7 @@ def validate_program_file_structured(
     }
     return {
         "is_valid": is_valid and not logic_errors,
+        "schema": schema_file,
         "schema_errors": schema_errors,
         "logic_errors": logic_errors,
         "warnings": warnings,
@@ -911,6 +944,8 @@ def validate_program_file(
             print(f"  - {warning}")
     if verbose:
         print("\nProgram details:")
+        if result.get("schema"):
+            print(f"  - schema: {os.path.basename(result['schema'])}")
         for k, v in result["summary"].items():
             print(f"  - {k}: {v}")
     return valid
@@ -925,8 +960,11 @@ def main():
     )
     parser.add_argument(
         "--schema",
-        default="program_schema.json",
-        help="Path to the schema file (default: program_schema.json)",
+        default=None,
+        help=(
+            "Path to the schema file (default: the rhylthyme-spec schema the "
+            "program names in $schema, else by schemaVersion)"
+        ),
     )
     parser.add_argument(
         "--verbose", "-v", action="store_true", help="Show detailed validation results"

@@ -732,7 +732,7 @@ def _confirm_live_run(pre_confirmed: bool) -> bool:
 
 def run_program(
     program_file: str,
-    schema_file: str = "program_schema.json",
+    schema_file: Optional[str] = None,
     time_scale: float = 1.0,
     validate: bool = True,
     auto_start: bool = False,
@@ -759,7 +759,8 @@ def run_program(
 
     Args:
         program_file: Path to the program file (JSON or YAML)
-        schema_file: Path to the schema file (JSON or YAML)
+        schema_file: Path to the schema file (JSON or YAML); None picks the
+            built-in schema the program names ($schema, else schemaVersion)
         time_scale: Time scale factor
         validate: Whether to validate the program before running
         auto_start: Whether to automatically start the program
@@ -859,6 +860,10 @@ def run_program(
     # Validate if requested
     if validate:
         try:
+            if schema_file is None:
+                from rhylthyme.validate_program import program_schema_path_for
+
+                schema_file = program_schema_path_for(program)
             schema = load_program_file(schema_file)
             is_valid, schema_errors = validate_program(program, schema)
             additional_errors = perform_additional_validations(
