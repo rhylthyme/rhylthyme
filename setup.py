@@ -45,7 +45,7 @@ setup(
         "jsonschema>=4.0.0",
         "pyyaml>=6.0",
         "colorama>=0.4.0",
-        "rhylthyme-spec>=0.2.4a0",  # video run records (0.2.3: step alerts)
+        "rhylthyme-spec>=0.2.5a0",  # $schema links (0.2.4: video run records)
     ],
     extras_require={
         # `rhylthyme import`: recipes and protocols from external sources

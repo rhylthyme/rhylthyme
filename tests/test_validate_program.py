@@ -386,3 +386,95 @@ def test_library_and_command_share_a_default_schema():
 
     assert _default_schema_path() == default_program_schema_path()
     assert Path(default_program_schema_path()).is_file()
+
+
+# --------------------------------------------------------------------------
+# Which schema: the program's $schema link, else its schemaVersion
+# --------------------------------------------------------------------------
+
+SCHEMA_URL = "https://www.rhylthyme.com/static/schema/program_schema_{}.json"
+
+
+def _picky(**top):
+    """A program only 0.3.0-alpha rejects: an offsetsUse it does not know."""
+    p = program(track("t", fixed("a", 5, {"type": "programStart"})))
+    p["metadata"] = {"offsetsUse": "sometimes"}
+    p.update(top)
+    return p
+
+
+def _check(tmp_path, prog):
+    f = tmp_path / "p.json"
+    f.write_text(json.dumps(prog))
+    return validate_program_file_structured(str(f))
+
+
+def test_schema_link_picks_the_schema(tmp_path):
+    linked_030 = _check(
+        tmp_path,
+        _picky(
+            **{"$schema": SCHEMA_URL.format("0.3.0-alpha"), "schemaVersion": "0.1.0"}
+        ),
+    )
+    assert linked_030["schema"].endswith("program_schema_0.3.0-alpha.json")
+    assert linked_030["is_valid"] is False and linked_030["schema_errors"]
+
+    linked_020 = _check(
+        tmp_path,
+        _picky(
+            **{
+                "$schema": SCHEMA_URL.format("0.2.0-alpha"),
+                "schemaVersion": "0.3.0-alpha",
+            }
+        ),
+    )
+    assert linked_020["schema"].endswith("program_schema_0.2.0-alpha.json")
+    assert linked_020["is_valid"] is True, linked_020["findings"]
+
+
+def test_without_a_link_schema_version_picks_the_schema(tmp_path):
+    assert _check(tmp_path, _picky())["schema"].endswith(
+        "program_schema_0.3.0-alpha.json"
+    )
+    old = _check(tmp_path, _picky(schemaVersion="0.1.0"))
+    assert old["schema"].endswith("program_schema_0.2.0-alpha.json")
+    assert old["is_valid"] is True
+
+
+def test_a_link_to_an_unknown_schema_is_an_error_not_a_crash(tmp_path):
+    result = _check(tmp_path, _picky(**{"$schema": SCHEMA_URL.format("9.0.0")}))
+    assert result["is_valid"] is False
+    assert "9.0.0" in result["schema_errors"][0]
+    assert result["findings"][0]["code"] == "schema_error"
+    json.dumps(result)
+
+
+def test_an_explicit_schema_still_wins(tmp_path):
+    path = _write(tmp_path, _picky(**{"$schema": SCHEMA_URL.format("0.2.0-alpha")}))
+    result = validate_program_file_structured(path, str(SCHEMA_030))
+    assert result["schema"] == str(SCHEMA_030) and result["is_valid"] is False
+
+
+def _write(tmp_path, prog):
+    f = tmp_path / "w.json"
+    f.write_text(json.dumps(prog))
+    return str(f)
+
+
+def test_the_command_uses_the_link(tmp_path):
+    from click.testing import CliRunner
+
+    from rhylthyme.cli.main import cli
+
+    path = _write(
+        tmp_path,
+        _picky(
+            **{"$schema": SCHEMA_URL.format("0.3.0-alpha"), "schemaVersion": "0.1.0"}
+        ),
+    )
+    result = CliRunner().invoke(cli, ["validate", "--json", path])
+    assert result.exit_code == 1
+    out = json.loads(result.output)
+    assert out["schema"].endswith("program_schema_0.3.0-alpha.json")
+    verbose = CliRunner().invoke(cli, ["validate", "-v", _write(tmp_path, _picky())])
+    assert "schema: program_schema_0.3.0-alpha.json" in verbose.output

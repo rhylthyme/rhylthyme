@@ -87,11 +87,7 @@ def _validation(program: dict):
         json.dump(program, tmp)
         tmp_path = tmp.name
     try:
-        from rhylthyme.cli.main import _default_schema_path
-
-        return validate_program_file_structured(
-            tmp_path, schema_file=_default_schema_path()
-        )
+        return validate_program_file_structured(tmp_path)
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 

@@ -439,9 +439,9 @@ class TestValidateProgramFile(unittest.TestCase):
         """Test validating a valid program file."""
         # Set up mocks
         mock_load.side_effect = [
-            self.schema,
             self.valid_program,
-        ]  # Schema loaded first, then program
+            self.schema,
+        ]  # Program loaded first (it can name its schema), then schema
         mock_validate.return_value = (True, [])
         mock_additional.return_value = []
 
@@ -452,8 +452,8 @@ class TestValidateProgramFile(unittest.TestCase):
 
         # Check results
         self.assertTrue(result)
-        mock_load.assert_any_call("schema.json")  # Schema is loaded first
-        mock_load.assert_any_call("valid_program.json")  # Then program
+        mock_load.assert_any_call("schema.json")
+        mock_load.assert_any_call("valid_program.json")
         mock_validate.assert_called_once_with(self.valid_program, self.schema)
         mock_additional.assert_called_once_with(
             self.valid_program, strict=False, workcell=None
@@ -468,9 +468,9 @@ class TestValidateProgramFile(unittest.TestCase):
         """Test validating an invalid program file."""
         # Set up mocks
         mock_load.side_effect = [
-            self.schema,
             self.valid_program,
-        ]  # Schema loaded first, then program
+            self.schema,
+        ]  # Program loaded first (it can name its schema), then schema
         mock_validate.return_value = (False, ["Error: Invalid program"])
         mock_additional.return_value = []
 
@@ -481,8 +481,8 @@ class TestValidateProgramFile(unittest.TestCase):
 
         # Check results
         self.assertFalse(result)
-        mock_load.assert_any_call("schema.json")  # Schema is loaded first
-        mock_load.assert_any_call("invalid_program.json")  # Then program
+        mock_load.assert_any_call("schema.json")
+        mock_load.assert_any_call("invalid_program.json")
         mock_validate.assert_called_once_with(self.valid_program, self.schema)
         mock_additional.assert_called_once_with(
             self.valid_program, strict=False, workcell=None
